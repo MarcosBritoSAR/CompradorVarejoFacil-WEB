@@ -39,11 +39,15 @@ test('falhas antigas saem da janela e acerto limpa as falhas', () => {
   assert.equal(l.bloqueado('1.1.1.1', 'ana'), 0);
 });
 
-test('CF-Connecting-IP só vale para pedidos vindos do próprio computador (túnel)', () => {
+test('cabeçalhos do túnel (X-Forwarded-For / CF-Connecting-IP) só valem para pedidos vindos do próprio computador (túnel)', () => {
   const req = (remoto, cf) => ({ socket: { remoteAddress: remoto }, headers: cf ? { 'cf-connecting-ip': cf } : {} });
   assert.deepEqual(origemDoPedido(req('127.0.0.1', '200.1.2.3')), { ip: '200.1.2.3', internet: true });
   assert.deepEqual(origemDoPedido(req('::ffff:192.168.0.5', '200.1.2.3')), { ip: '192.168.0.5', internet: false });
   assert.deepEqual(origemDoPedido(req('::1')), { ip: '::1', internet: false });
+  // Tailscale: X-Forwarded-For reescrito pelo túnel vale mais que um CF-Connecting-IP inventado
+  const ts = { socket: { remoteAddress: '127.0.0.1' }, headers: { 'x-forwarded-for': '9.9.9.9, 177.10.20.30', 'cf-connecting-ip': '5.6.7.8' } };
+  assert.deepEqual(origemDoPedido(ts), { ip: '177.10.20.30', internet: true });
+  assert.deepEqual(origemDoPedido({ socket: { remoteAddress: '192.168.0.5' }, headers: { 'x-forwarded-for': '1.2.3.4' } }), { ip: '192.168.0.5', internet: false });
 });
 
 test('servidor: login bloqueia após falhas, recusa modo teste pela internet e envia cabeçalhos', async () => {

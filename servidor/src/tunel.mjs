@@ -12,6 +12,13 @@ import { carregarConfig } from './config.mjs';
 import { acharCloudflared, enderecoOrigem, gravarEndereco, pastaTunel } from './cloudflared.mjs';
 
 const config = carregarConfig();
+try {
+  const atual = JSON.parse(fs.readFileSync(path.join(pastaTunel(config), 'endereco.json'), 'utf8'));
+  if (atual?.provedor === 'tailscale') {
+    console.log(`O acesso pela internet já é feito pelo Tailscale (${atual.url}). Este túnel não é necessário.`);
+    process.exit(0);
+  }
+} catch { /* sem endereço gravado */ }
 const exe = acharCloudflared(config);
 if (!exe) {
   console.error('O programa cloudflared não está instalado neste computador.');

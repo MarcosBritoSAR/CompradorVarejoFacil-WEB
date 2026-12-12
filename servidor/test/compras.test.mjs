@@ -78,3 +78,13 @@ test('notas: só entrada efetivada de compra; custo e total por unidade', () => 
   assert.equal(linhasDaNota(nota({ classificacao: 'CONSUMO' })).length, 0);
   assert.equal(linhasDaNota(nota({ situacao: 'PENDENTE' })).length, 0);
 });
+
+test('custos: últimas compras, variação e custo de caixa marcado para conferir', async () => {
+  const { resumoCustos } = await import('../src/compras/recomendacao.mjs');
+  const h = [{ data: '2026-11-10', custo_unitario: 3.3, nota_id: 3 }, { data: '2026-10-01', custo_unitario: 75, nota_id: 2 }, { data: '2026-09-01', custo_unitario: 3, nota_id: 1 }];
+  const r = resumoCustos(3.2, h);
+  assert.equal(r.ultimo.valor, 3.3);
+  assert.equal(r.compras[1].conferir, true); // 75 é o preço da caixa
+  assert.equal(r.variacao, 10); // 3,30 contra 3,00 (pula a nota estranha)
+  assert.equal(resumoCustos(null, []).ultimo, null);
+});

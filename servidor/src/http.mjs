@@ -20,7 +20,7 @@ import { lerParametros, gravarParametros, PADROES, DESCRICOES } from './analise/
 import { agoraIso } from './util.mjs';
 import { LimitadorTentativas, origemDoPedido } from './limitador.mjs';
 
-export const VERSAO = '0.2.1';
+export const VERSAO = '0.2.2';
 
 export class ErroHttp extends Error {
   constructor(mensagem, status = 400) { super(mensagem); this.status = status; }

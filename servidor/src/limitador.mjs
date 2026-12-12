@@ -60,13 +60,17 @@ export class LimitadorTentativas {
   }
 }
 
-/** Endereço de quem fez o pedido. Atrás do Cloudflare Tunnel o pedido chega pelo próprio computador
- *  (127.0.0.1) e o endereço real vem no cabeçalho CF-Connecting-IP. O cabeçalho só vale nesse caso,
- *  para ninguém da rede local conseguir falsificá-lo. */
+/** Endereço de quem fez o pedido. Atrás do túnel de internet (Tailscale Funnel ou Cloudflare Tunnel)
+ *  o pedido chega pelo próprio computador (127.0.0.1) e o endereço real vem num cabeçalho.
+ *  Os cabeçalhos só valem nesse caso, para ninguém da rede local conseguir falsificá-los.
+ *  X-Forwarded-For vem primeiro: o Tailscale sempre o reescreve com o endereço real, mas deixa passar
+ *  um CF-Connecting-IP inventado por quem acessa. Vale o último da lista (o que o túnel acrescentou). */
 export function origemDoPedido(req) {
   const direto = String(req.socket?.remoteAddress || '').replace(/^::ffff:/, '');
   const local = direto === '127.0.0.1' || direto === '::1';
+  const xff = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean).pop() || '';
   const cf = String(req.headers['cf-connecting-ip'] || '').trim();
-  if (local && cf) return { ip: cf, internet: true };
+  const real = xff || cf;
+  if (local && real) return { ip: real.replace(/^::ffff:/, ''), internet: true };
   return { ip: direto || 'desconhecido', internet: false };
 }

@@ -10,7 +10,7 @@ Como passar o Comprador Fácil do computador atual para o servidor da loja sem p
 | Configuração | `servidor\.env` (usuário de leitura, administradores) | Sim. Tem senha: leve com cuidado, por pen drive, não por e-mail |
 | **Banco** | `servidor\dados\comprador.db` | **Sim, é o mais importante.** Ver os detalhes abaixo |
 | Certificado | `servidor\dados\certificado\` | **Não.** Ele vale para o IP deste computador. Gere outro no servidor |
-| Túnel da internet | `servidor\dados\tunel\` | **Não.** Configure direto no servidor da loja (passo 6) |
+| Acesso pela internet | Tailscale, fora da pasta | **Não.** Configure direto no servidor da loja (passo 6) |
 
 **O que está no banco:**
 - **Vendas por dia:** dá para baixar de novo do Varejo Fácil, mas leva cerca de 1 hora.
@@ -73,14 +73,20 @@ O endereço muda para o IP do servidor novo. Em cada celular:
 
 **Dica:** reserve um IP fixo para o servidor no roteador (reserva de DHCP). Assim o endereço não muda.
 
-### 6. Acesso pela internet (Cloudflare Tunnel)
+### 6. Acesso pela internet (Tailscale Funnel, endereço fixo e gratuito)
 
-Com o túnel, o app abre fora da loja, no 4G, num endereço `https://` de verdade. Isso também libera a **instalação completa do app** no celular e a câmera sem aviso de certificado.
+Com o Funnel, o app abre fora da loja, no 4G, num endereço `https://` de verdade que **não muda**, nem quando o computador reinicia:
+
+**`https://comprador-facil.tail09849f.ts.net`**
+
+Isso também libera a **instalação completa do app** no celular e a câmera sem aviso de certificado.
 
 **Como funciona:**
-- O programa `cloudflared` roda no servidor da loja, ao lado do Comprador Fácil.
-- É o servidor que se conecta à Cloudflare. **Nenhuma porta é aberta no roteador.**
-- Rode o túnel **no mesmo computador** do servidor do app.
+- O Tailscale roda como **serviço do Windows**: liga sozinho com o computador, mesmo sem ninguém entrar no Windows.
+- É o servidor que se conecta ao Tailscale. **Nenhuma porta é aberta no roteador.**
+- O Funnel fica gravado no próprio Tailscale. Depois de configurado, não há janela para deixar aberta nem nada para rodar de novo.
+- O plano pessoal do Tailscale é gratuito. A conta usada é a do Brito (entrada com o Google).
+- O endereço é formado pelo **nome da máquina** (`comprador-facil`) e pelo **nome da rede da conta** (`tail09849f`). Por isso ele continua o mesmo em outro computador, desde que o nome da máquina seja o mesmo (passo 6.3).
 
 **Segurança:**
 - Ninguém entra sem login: é o usuário e a senha do próprio Varejo Fácil.
@@ -89,43 +95,41 @@ Com o túnel, o app abre fora da loja, no 4G, num endereço `https://` de verdad
 - Cada login, recusa e bloqueio fica registrado na janela do servidor, com o endereço de origem.
 - **Recomendado:** preencha `USUARIOS_PERMITIDOS` no `.env` com os IDs de quem pode usar o app. Se ficar vazio, qualquer usuário do Varejo Fácil consegue entrar.
 
-#### 6.1 Instalar (uma vez)
+#### 6.1 Passo a passo em um servidor novo (fazer em qualquer computador que virar o servidor principal)
 
-1. Dê dois cliques em **`instalar-cloudflared.bat`**. Ele instala o programa oficial da Cloudflare pelo winget do Windows.
-2. Reinicie o servidor do app uma vez, para ele carregar a proteção de login. Se o servidor foi instalado agora, pela migração, ela já está ativa.
+Faça com o servidor do app já instalado e funcionando na rede da loja (passos 2 a 4).
 
-#### 6.2 Endereço temporário (sem conta, para começar)
+1. **Desligue o endereço no computador antigo** (se existir), senão o novo ganha outro nome (`comprador-facil-1`) e o endereço muda:
+   1. no computador antigo, rode `configurar-tailscale.bat desligar` (pelo Prompt de Comando, na pasta `servidor`);
+   2. abra https://login.tailscale.com/admin/machines, clique nos três pontinhos da máquina **comprador-facil** antiga e escolha **Remove**.
+2. No servidor novo, dê dois cliques em **`instalar-tailscale.bat`**:
+   1. ele instala o Tailscale pelo winget (o Windows pede permissão de administrador: clique em Sim);
+   2. em seguida mostra um link: abra no navegador e entre na **mesma conta Tailscale** (Google do Brito);
+   3. o computador entra na conta com o nome `comprador-facil` e no modo que funciona sem ninguém conectado no Windows.
+3. Com o servidor do app ligado, dê dois cliques em **`configurar-tailscale.bat`**:
+   - ele liga o Funnel apontando para o servidor do app e mostra o endereço;
+   - o endereço também aparece no app em **Configurações → Acesso pela internet**.
+   - **Só numa conta nova:** na primeira vez, o Tailscale mostra um link para liberar o Funnel na conta. Abra, clique em liberar e rode o `configurar-tailscale.bat` de novo. Na conta do Brito isso já foi feito.
+4. Abra o endereço no 4G do celular e confira que o login aparece.
+5. Se o `instalar-inicio-automatico.bat` tinha criado o atalho **"Comprador Facil - Internet"** (túnel antigo da Cloudflare), apague esse atalho da pasta Inicializar (`Win+R` → `shell:startup`). Ele não é mais necessário.
 
-1. Com o servidor do app ligado, dê dois cliques em **`iniciar-tunel.bat`**.
-2. Em alguns segundos a janela mostra o endereço, algo como `https://palavras-aleatorias.trycloudflare.com`.
-3. O mesmo endereço aparece no app em **Configurações → Acesso pela internet**.
+**Conferir depois de reiniciar o computador:** abra o endereço pelo celular. Pelo Prompt de Comando, `"C:\Program Files\Tailscale\tailscale.exe" funnel status` mostra o Funnel ligado.
 
-**Limitação:** o endereço **muda sempre que o túnel ou o computador reinicia**. Quem usa precisa pegar o endereço novo, e o app instalado no celular deixa de abrir. A Cloudflare indica esse modo só para testes e não garante que ele fique no ar.
+**Para desligar o acesso pela internet:** rode `configurar-tailscale.bat desligar`. O app continua funcionando normalmente na rede da loja.
 
-#### 6.3 Endereço fixo (recomendado para o dia a dia)
+#### 6.2 Se der problema
 
-Precisa de duas coisas, as duas por conta da loja:
-1. **Uma conta gratuita na Cloudflare** (dash.cloudflare.com). O túnel em si não tem custo.
-2. **Um domínio** adicionado a essa conta. É o único custo:
-   - **`.com.br`:** registrado no registro.br, por volta de R$ 40 por ano. Depois troque os "servidores DNS" do domínio para os da Cloudflare, como ela mostra ao adicionar o domínio.
-   - **`.com`:** dá para comprar dentro da própria Cloudflare (menu Domain Registration), por volta de US$ 10 por ano. Já fica tudo configurado.
+- **O endereço não abre, mas o app funciona na loja:** em `services.msc`, confira que o serviço **Tailscale** está "Automático" e "Em execução". Se o computador saiu da conta, rode `instalar-tailscale.bat` de novo.
+- **A máquina apareceu como `comprador-facil-1`:** a antiga ainda está na conta. Remova a antiga no painel (passo 6.1, item 1), depois rode no Prompt de Comando `"C:\Program Files\Tailscale\tailscale.exe" set --hostname=comprador-facil` e de novo o `configurar-tailscale.bat`.
+- **O servidor do app mudou de porta (`PORTA` no `.env`) ou ganhou/perdeu o certificado:** rode `configurar-tailscale.bat` de novo.
 
-   O endereço do app vira um subdomínio, por exemplo `https://comprador.seumercado.com.br`. Se a loja já tem domínio com site ou e-mail, dá para usar o mesmo, mas a troca de DNS precisa ser feita com cuidado para não derrubar o e-mail.
+#### 6.3 Alternativa antiga: Cloudflare Tunnel
 
-**Configurar (uma vez, no servidor da loja):**
-1. Dê dois cliques em **`configurar-endereco-fixo.bat`** e digite o endereço escolhido.
-2. Abre o navegador: entre na conta Cloudflare e clique no domínio para autorizar.
-3. O script cria o túnel `comprador-facil`, aponta o endereço para ele e grava a configuração em `dados\tunel\`.
-4. Rode **`iniciar-tunel.bat`**. A partir daí, ele sempre usa o endereço fixo.
+Os arquivos `instalar-cloudflared.bat`, `iniciar-tunel.bat` e `configurar-endereco-fixo.bat` continuam na pasta, mas não são mais usados:
+- o modo sem conta (`*.trycloudflare.com`) muda de endereço a cada reinício;
+- o endereço fixo da Cloudflare exige comprar um domínio.
 
-#### 6.4 Ligar o túnel junto com o Windows
-
-O **`instalar-inicio-automatico.bat`** pergunta se o acesso pela internet também deve iniciar sozinho. Responda **S**.
-
-Se a conexão cair, o túnel tenta de novo sozinho, com espera crescente de até 5 minutos.
-
-**Para desligar o acesso pela internet:** feche a janela "Comprador Facil - acesso pela internet". O app continua funcionando normalmente na rede da loja.
-
+Com o Tailscale configurado, o `iniciar-tunel.bat` apenas avisa que não é necessário e fecha.
 ## Cópias de segurança no dia a dia
 
 - Rode o `copiar-banco.bat` de vez em quando (por exemplo, uma vez por semana) e guarde a cópia fora do servidor.

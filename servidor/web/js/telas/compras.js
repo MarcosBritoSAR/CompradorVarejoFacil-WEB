@@ -97,6 +97,8 @@ async function telaRecomendacao(el, cab, ainda) {
     else a[inp.dataset.qtd] = v;
     gravarAjustes(a);
     inp.classList.toggle('ajustado', inp.dataset.qtd in a);
+    const caixaValor = el.querySelector(`[data-valor="${inp.dataset.qtd}"]`);
+    if (caixaValor) caixaValor.innerHTML = textoValor(Number(caixaValor.dataset.custo) || null, inp.dataset.qtd in a ? a[inp.dataset.qtd] : Number(inp.dataset.sugestao));
     el.querySelector('#limpar-ajustes').disabled = !Object.keys(a).length;
   }));
   el.querySelector('#limpar-ajustes').addEventListener('click', () => { gravarAjustes({}); telaCompras(el, { sub: '', ainda }); });
@@ -133,12 +135,14 @@ function linhaSku(s, ajustes, sozinho = false) {
       ${sozinho ? "" : `<a href="#/produto/${s.id}" class="desc">${esc(s.descricao)}</a>`}
       <div class="nota">${esc(s.codigo)} · ${qtd(s.demandaDiaria, s.unidade)}/dia · estoque ${qtd(s.estoque, s.unidade)}${s.pedidos > 0 ? ` · pedido ${qtd(s.pedidos, s.unidade)}` : ''} · ${s.coberturaDias === null ? '' : `cobre ${num(s.coberturaDias, 0)}d`}${s.coberturaDepois !== null && s.sugestao > 0 ? ` → ${num(s.coberturaDepois, 0)}d` : ''} ${seloGiro(s.giro)}</div>
       <div class="nota">${info} <button class="link" data-param="${s.id}">${par.doProduto ? 'parâmetros (personalizados)' : 'parâmetros'}</button></div>
+      ${linhaCustos(s)}
       ${s.avisos.length ? `<div class="avisos-sku">${s.avisos.map((a) => `<span>${esc(a)}</span>`).join('')}</div>` : ''}
       <div class="param-form" id="param-${s.id}"></div>
     </div>
     <div class="sku-qtd">
       <input class="entrada ${aj !== undefined ? 'ajustado' : ''}" data-qtd="${s.id}" data-sugestao="${s.sugestao}" inputmode="decimal" value="${aj !== undefined ? aj : s.sugestao}" aria-label="Quantidade a comprar">
-      <div class="nota">${esc((s.unidade || 'un').toLowerCase())}${s.embalagens ? ` · ${num(s.embalagens, 1)} emb.` : ''}${s.valor ? ` · ${dinheiro(s.valor)}` : ''}</div>
+      <div class="nota">${esc((s.unidade || 'un').toLowerCase())}${s.embalagens ? ` · ${num(s.embalagens, 1)} emb.` : ''}</div>
+      <div class="sku-valor" data-valor="${s.id}" data-custo="${s.custo || ''}">${textoValor(s.custo, aj !== undefined ? aj : s.sugestao)}</div>
     </div>
   </div>`;
 }
@@ -175,14 +179,17 @@ async function abrirParametros(el, botao, unidades, recarregar) {
 function exportar(unidades, ajustes) {
   const n = (x, c = 2) => (x === null || x === undefined ? '' : Number(x).toFixed(c).replace('.', ','));
   const campo = (s) => { const t = String(s ?? ''); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-  const cab = ['Urgência', 'Família', 'Código', 'Descrição', 'Unidade', 'Fornecedor', 'Venda/dia', 'Estoque', 'Pedido aberto', 'Cobertura (dias)', 'Sugestão', 'Quantidade final', 'Ajustado', 'Múltiplo', 'Embalagens', 'Custo (R$)', 'Valor (R$)', 'Avisos'];
+  const cab = ['Urgência', 'Família', 'Código', 'Descrição', 'Unidade', 'Fornecedor', 'Venda/dia', 'Estoque', 'Pedido aberto', 'Cobertura (dias)', 'Sugestão', 'Quantidade final', 'Ajustado', 'Múltiplo', 'Embalagens', 'Custo VF (R$)', 'Valor (R$)', 'Último custo nota (R$)', 'Data último custo', 'Fornecedor último custo', 'Custo anterior (R$)', 'Data custo anterior', 'Variação (%)', 'Avisos'];
   const linhas = [];
   for (const u of unidades) for (const s of u.skus) {
     const final = s.id in ajustes ? ajustes[s.id] : s.sugestao;
     if (!(final > 0) && !(s.sugestao > 0)) continue;
     linhas.push([URG[u.urgencia][1], u.tipo === 'FAMILIA' ? u.nome : '', s.codigo, s.descricao, s.unidade, s.fornecedor?.nome || '', n(s.demandaDiaria, 3), n(s.estoque, 3), n(s.pedidos, 3),
       n(s.coberturaDias, 0), n(s.sugestao, 3), n(final, 3), s.id in ajustes ? 'sim' : '', n(s.parametros.multiplo, 0), s.parametros.multiplo > 1 ? n(final / s.parametros.multiplo, 2) : '',
-      n(s.custo), s.custo ? n(s.custo * final) : '', s.avisos.join(' ')].map(campo).join(';'));
+      n(s.custo), s.custo ? n(s.custo * final) : '',
+      n(s.custos?.ultimo?.valor, 4), s.custos?.ultimo ? data(s.custos.ultimo.data) : '', s.custos?.ultimo?.fornecedor || '',
+      n(s.custos?.compras?.[1]?.valor, 4), s.custos?.compras?.[1] ? data(s.custos.compras[1].data) : '', n(s.custos?.variacao, 1),
+      [...s.avisos, ...(s.custos?.compras?.some((c) => c.conferir) ? ['Custo de nota muito diferente do VF (conferir se é preço da caixa).'] : [])].join(' ')].map(campo).join(';'));
   }
   const blob = new Blob(['﻿' + [cab.join(';'), ...linhas].join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
@@ -494,4 +501,24 @@ function ligarBuscaFornecedor(el, fornecedores, porFornecedor, selecionado, esco
   });
   inp.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== inp) { inp.value = nomeAtual; fechar(); } }, 150));
   el.querySelector('#c-forn-limpar')?.addEventListener('click', () => escolher(''));
+}
+
+// ================================================================ custos
+function textoValor(custo, quantidade) {
+  if (!custo) return '<span class="nota">sem custo no VF</span>';
+  return `<span class="nota">${dinheiro(custo)}/un</span> <b>${dinheiro(custo * (Number(quantidade) || 0))}</b>`;
+}
+
+function linhaCustos(s) {
+  const c = s.custos;
+  if (!c || (!c.vf && !c.compras.length)) return '<div class="custos-sku"><span class="nota">Sem custo no VF nem nas notas de entrada.</span></div>';
+  const partes = [];
+  if (c.vf) partes.push(`<span>Custo VF <b>${dinheiro(c.vf)}</b></span>`);
+  if (c.compras.length) {
+    partes.push(`<span>Últimas compras: ${c.compras.map((x, i) => `<span class="${x.conferir ? 't-atencao' : ''}" title="${esc([x.fornecedor, x.nota ? `NF ${x.nota}` : ''].filter(Boolean).join(' · '))}${x.conferir ? ' · muito diferente do custo do VF: confira se é o preço da caixa' : ''}">${i === 0 ? '<b>' : ''}${dinheiro(x.valor)}${i === 0 ? '</b>' : ''} em ${data(x.data)}${x.conferir ? ' ⚠' : ''}</span>`).join(' · ')}</span>`);
+  }
+  if (c.variacao !== null && Math.abs(c.variacao) >= 0.5) {
+    partes.push(`<span class="selo ${c.variacao > 0 ? 's-perigo' : 's-ok'}">última compra ${num(Math.abs(c.variacao), 1)}% ${c.variacao > 0 ? 'mais cara' : 'mais barata'}</span>`);
+  }
+  return `<div class="custos-sku">${partes.join('')}</div>`;
 }

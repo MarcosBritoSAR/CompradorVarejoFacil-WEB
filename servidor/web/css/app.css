@@ -275,3 +275,10 @@ button.link { background: none; border: 0; padding: 0; color: var(--primaria); c
   .grade-filtros { grid-template-columns: 1fr 1fr; gap: 12px 10px; }
   .grade-filtros .campo:last-child { grid-column: 1 / -1; }
 }
+
+/* Custos na recomendação de compras */
+.custos-sku { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin-top: 4px; font-size: 13px; color: var(--texto-2); }
+.custos-sku b { color: var(--texto); }
+.custos-sku .selo { font-size: 11px; padding: 1px 8px; }
+.sku-valor { margin-top: 2px; font-size: 13px; text-align: right; }
+.sku-valor b { font-size: 14px; }

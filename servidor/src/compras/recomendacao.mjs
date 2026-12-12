@@ -70,8 +70,17 @@ function carregar(db, config, P) {
 
   // Última compra de cada produto (nota de entrada mais recente)
   const ultima = new Map();
-  for (const c of db.prepare(`SELECT produto_id, fornecedor_id, data, numero_nota, unidade, itens_unidade, quantidade, quantidade_total, custo_unitario
-      FROM compras_itens ORDER BY data, nota_id`).iterate()) ultima.set(c.produto_id, c);
+  const historicoCustos = new Map(); // produto -> últimas compras (mais recente primeiro), uma por nota
+  for (const c of db.prepare(`SELECT produto_id, fornecedor_id, nota_id, data, numero_nota, unidade, itens_unidade, quantidade, quantidade_total, custo_unitario
+      FROM compras_itens ORDER BY data, nota_id`).iterate()) {
+    ultima.set(c.produto_id, c);
+    if (!(c.custo_unitario > 0)) continue;
+    const h = historicoCustos.get(c.produto_id) || [];
+    if (h[0]?.nota_id === c.nota_id) continue;
+    h.unshift(c);
+    if (h.length > 3) h.pop();
+    historicoCustos.set(c.produto_id, h);
+  }
 
   const pedidos = new Map();
   if (P.considerarPedidosAbertos) {
@@ -100,7 +109,7 @@ function carregar(db, config, P) {
     secao: new Map(db.prepare('SELECT id, descricao FROM secoes').all().map((s) => [s.id, s.descricao])),
     grupo: new Map(db.prepare('SELECT secao_id, id, descricao FROM grupos').all().map((g) => [`${g.secao_id}|${g.id}`, g.descricao])),
   };
-  return { hoje, produtos, ultima, pedidos, fornecedores, params, familiaDe, familias, nomes };
+  return { hoje, produtos, ultima, historicoCustos, pedidos, fornecedores, params, familiaDe, familias, nomes };
 }
 
 /** Parâmetros efetivos de um produto, com a origem de cada um (para mostrar na tela). */
@@ -172,6 +181,7 @@ export function recomendarCompras(db, config, q) {
       // custo do cadastro do VF primeiro (a nota às vezes traz o preço da caixa na linha da unidade)
       const custo = p.custo > 0 ? p.custo : compra?.custo_unitario > 0 ? compra.custo_unitario : null;
       const forn = par.fornecedorId ? D.fornecedores.get(par.fornecedorId) : null;
+      const custos = resumoCustos(p.custo, D.historicoCustos.get(p.id) || [], D.fornecedores);
       const avisos = [];
       if ((p.estoque ?? 0) < 0) avisos.push('Saldo negativo no VF: conferir o estoque (contado como zero).');
       if (['BAIXA', 'INSUFICIENTE'].includes(p.confianca) && l.d > 0) avisos.push('Previsão pouco confiável (pouco histórico ou venda irregular).');
@@ -187,7 +197,7 @@ export function recomendarCompras(db, config, q) {
         estoqueAlvo: arred(l.estoqueAlvo, 2), necessidade: l.necessidade, sugestao: l.sugestao,
         embalagens: par.multiplo > 1 ? arred(l.sugestao / par.multiplo, 2) : null,
         coberturaDepois: l.d > 0 ? arred((Math.max(0, p.estoque ?? 0) + l.pedidos + l.sugestao) / l.d, 0) : null,
-        custo, valor: custo && l.sugestao ? arred(custo * l.sugestao, 2) : null,
+        custo, valor: custo && l.sugestao ? arred(custo * l.sugestao, 2) : null, custos,
         parametros: { prazo: par.prazo, seguranca: par.seguranca, alvo: par.alvo, multiplo: par.multiplo, minimo: par.minimo, origem: par.origem, doProduto: par.temParametroProduto },
         fornecedor: forn ? { id: forn.id, nome: forn.fantasia || forn.nome } : par.fornecedorId ? { id: par.fornecedorId, nome: `Fornecedor ${par.fornecedorId}` } : null,
         ultimaCompra: compra ? { data: compra.data, nota: compra.numero_nota, quantidade: compra.quantidade, unidade: compra.unidade, itensUnidade: compra.itens_unidade, total: compra.quantidade_total } : null,
@@ -289,4 +299,21 @@ export function gravarParametrosCompra(db, corpo, usuario) {
     cobertura_alvo=excluded.cobertura_alvo, multiplo=excluded.multiplo, minimo=excluded.minimo, alterado_em=excluded.alterado_em, alterado_por=excluded.alterado_por`)
     .run(tipo, refId, v.prazo, v.seg, v.alvo, v.mult, v.min, new Date().toISOString(), usuario || null);
   return { ok: true };
+}
+
+/**
+ * Custos para mostrar na compra: o do cadastro do VF e os das últimas notas de entrada (até 3).
+ * Uma nota com custo muito diferente do VF (mais de 2,5 vezes ou menos de 40%) costuma ser o preço da caixa
+ * lançado na linha da unidade: fica marcada para conferir e não entra na variação.
+ */
+export function resumoCustos(custoVf, historico, fornecedores = new Map()) {
+  const vf = custoVf > 0 ? arred(custoVf, 4) : null;
+  const compras = historico.map((c) => {
+    const f = fornecedores.get(c.fornecedor_id);
+    const estranho = vf ? c.custo_unitario > vf * 2.5 || c.custo_unitario < vf * 0.4 : false;
+    return { data: c.data, valor: arred(c.custo_unitario, 4), nota: c.numero_nota || null, fornecedor: f ? (f.fantasia || f.nome) : null, conferir: estranho };
+  });
+  const bons = compras.filter((c) => !c.conferir);
+  const variacao = bons.length >= 2 && bons[1].valor > 0 ? arred(((bons[0].valor - bons[1].valor) / bons[1].valor) * 100, 1) : null;
+  return { vf, ultimo: compras[0] || null, compras, variacao };
 }

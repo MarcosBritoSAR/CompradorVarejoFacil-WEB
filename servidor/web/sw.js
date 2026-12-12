@@ -1,7 +1,7 @@
 // Service worker do Comprador Fácil (PWA).
 // Guarda só a "casca" do app (HTML, CSS, JS e ícones) para abrir rápido e mostrar um aviso sem rede.
 // Os dados (/api/...) NUNCA ficam em cache: vêm sempre do servidor, atualizados.
-const VERSAO = 'cf-0.2.2';
+const VERSAO = 'cf-0.2.3';
 const CASCA = [
   '/', '/index.html', '/css/app.css', '/manifest.webmanifest', '/icone.svg', '/icone-192.png', '/icone-512.png',
   '/js/app.js', '/js/util.js', '/js/leitor.js', '/js/graficos.js', '/js/pdf.js',
